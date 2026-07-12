@@ -1,13 +1,15 @@
+# SPDX-FileCopyrightText: 2015-present William Schoenell <wschoenell@gmail.com>
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Controller that runs an external script on the camera readout-complete event."""
+
 import ntpath
-import threading
 import os
 import subprocess
-from chimera.interfaces.camera import CameraStatus
-from chimera.util.image import ImageUtil, Image
-from chimera.controllers.imageserver.util import getImageServer
-from chimera.core.chimeraobject import ChimeraObject
+import threading
 
-import datetime as dt
+from chimera.core.chimeraobject import ChimeraObject
+from chimera.interfaces.camera import CameraStatus
+from chimera.util.image import Image
 
 
 class EventScript(ChimeraObject):
@@ -16,32 +18,33 @@ class EventScript(ChimeraObject):
         "camera_readoutcomplete_script": None,
     }
 
-    def _getCam(self):
-        return self.getManager().getProxy(self["camera"])
-
     def __init__(self):
         ChimeraObject.__init__(self)
 
+    def _get_cam(self):
+        return self.get_proxy(self["camera"])
+
     def __start__(self):
-        self._getCam().readoutComplete += self.getProxy()._CameraReadoutCompleteClbk
+        self._get_cam().readout_complete += (
+            self.get_proxy()._camera_readout_complete_clbk
+        )
 
-    def run_script(self, script, proxy, status):
+    def run_script(self, script, image_url, status):
         if status == CameraStatus.OK:
-
-            image_fname = proxy.filename()
-            if ':\\' in image_fname:
-                modpath = ntpath
-            else:
-                modpath = os.path
+            image = Image.from_url(image_url)
+            image_fname = image.filename
+            modpath = ntpath if ":\\" in image_fname else os.path
             image_fname = modpath.basename(image_fname)
-            image_type = proxy["IMAGETYP"] if "IMAGETYP" in proxy.keys() else "UNKNOWN"
+            image_type = image["IMAGETYP"] if "IMAGETYP" in image.keys() else "UNKNOWN"
             subprocess.call([os.path.expanduser(script), image_fname, image_type])
-        return
 
-    def _CameraReadoutCompleteClbk(self, proxy, status):
+    def _camera_readout_complete_clbk(self, image_url, status):
         self.log.debug("Acquired CameraReadoutComplete event")
         if self["camera_readoutcomplete_script"] is not None:
-            p = threading.Thread(target=self.run_script, args=(self['camera_readoutcomplete_script'], proxy, status))
+            p = threading.Thread(
+                target=self.run_script,
+                args=(self["camera_readoutcomplete_script"], image_url, status),
+            )
             p.start()
         else:
             self.log.debug("Skipping camera_readoutcomplete_script is None")
