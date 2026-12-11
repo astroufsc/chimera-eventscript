@@ -29,10 +29,13 @@ controllers:
       type: EventScript
       camera: /Camera/0
       camera_readoutcomplete_script: /path/to/on_readout.sh
+      script_timeout: 600  # seconds; a script still running then is killed
 ```
 
 The configured script runs as `script <image_basename> <IMAGETYP>` after each
-camera readout completes.
+camera readout completes. IMAGETYP is read from the local file; when the frame
+was saved on another machine, the script gets `UNKNOWN`. A non-zero exit
+status is logged as a warning.
 
 
 ## Development
