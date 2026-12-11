@@ -1,0 +1,30 @@
+{
+  "template": "https://github.com/astroufsc/chimera-template",
+  "commit": "00d87cec5177cec745c9c97edc9c4df0f0fd619e",
+  "checkout": null,
+  "context": {
+    "cookiecutter": {
+      "project_name": "Eventscript",
+      "project_slug": "chimera-eventscript",
+      "package_name": "chimera_eventscript",
+      "__module_name": "eventscript",
+      "project_short_description": "Chimera controller that runs scripts on instrument events",
+      "author_name": "William Schoenell",
+      "author_email": "wschoenell@gmail.com",
+      "github_username": "astroufsc",
+      "version": "0.1.0",
+      "license": "GPL-2.0-or-later",
+      "python_version": "3.13",
+      "include_instrument": "no",
+      "include_controller": "yes",
+      "__instrument_class_name": "EventscriptInstrument",
+      "__controller_class_name": "EventscriptController",
+      "__instrument_module_name": "eventscriptinstrument",
+      "__controller_module_name": "eventscriptcontroller",
+      "year": "2026",
+      "_template": "https://github.com/astroufsc/chimera-template",
+      "_commit": "00d87cec5177cec745c9c97edc9c4df0f0fd619e"
+    }
+  },
+  "directory": null
+}
