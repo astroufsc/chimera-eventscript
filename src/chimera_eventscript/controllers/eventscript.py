@@ -56,26 +56,80 @@ class EventScript(ChimeraObject):
         "images_dir": None,
         # seconds to wait for the frame; then the script runs with UNKNOWN
         "image_wait": 60.0,
+        # seconds between checks that the camera still has our subscription
+        "heartbeat": 10.0,
     }
 
     def __init__(self):
         ChimeraObject.__init__(self)
+        # the camera proxy holding the subscription, None when not subscribed
         self._camera = None
+        # True when the camera's chimera may have restarted, losing it
+        self._stale = False
         self._callback = None
+        self._subscription_lock = threading.Lock()
 
     def __start__(self):
-        self._camera = self.get_proxy(self["camera"])
         self._callback = self.get_proxy()._camera_readout_complete_clbk
-        self._camera.readout_complete += self._callback
+        # control() subscribes, so a camera that is not up yet is no error
+        self.set_hz(1.0 / self["heartbeat"])
 
     def __stop__(self):
-        if self._callback is None:
+        with self._subscription_lock:
+            self._unsubscribe()
+
+    def control(self):
+        self._keep_subscribed()
+        return True
+
+    def _keep_subscribed(self):
+        """Subscribe to readout_complete, and again after a camera restart:
+        core does not renew it (astroufsc/chimera#309)."""
+        with self._subscription_lock:
+            if self._camera is not None and not self._linked(self._camera):
+                if not self._stale:
+                    self.log.warning(f"Lost the link to {self['camera']}.")
+                self._stale = True
+
+            camera = self.get_proxy(self["camera"])
+            try:
+                alive = camera.ping()
+            except Exception:
+                alive = False
+            if not alive:
+                if self._camera is not None and not self._stale:
+                    self.log.warning(f"{self['camera']} does not answer.")
+                    self._stale = True
+                return
+
+            if self._camera is not None and not self._stale:
+                return
+
+            # core ignores a repeat subscription, even one the publisher lost
+            self._unsubscribe()
+            try:
+                camera.readout_complete += self._callback
+            except Exception as e:
+                self.log.warning(f"Cannot subscribe to {self['camera']}: {e}")
+                return
+            self._camera = camera
+            self._stale = False
+            self.log.info(f"Subscribed to {self['camera']} readout_complete.")
+
+    def _linked(self, camera):
+        bus = camera.__resolved_url__.bus
+        if bus == self.__bus__.url.bus:
+            return True
+        return bus in self.__bus__.stats()["peers"]
+
+    def _unsubscribe(self):
+        if self._camera is None:
             return
         try:
             self._camera.readout_complete -= self._callback
         except Exception:
             self.log.exception("Could not unsubscribe from readout_complete.")
-        self._callback = None
+        self._camera = None
 
     def run_script(self, script, image_url, status, image_type=None):
         if status != CameraStatus.OK:

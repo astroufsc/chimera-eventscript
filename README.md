@@ -33,6 +33,7 @@ controllers:
       script_timeout: 600  # seconds; a script still running then is killed
       images_dir: null     # or where this host sees the camera's frames, e.g. /data/images
       image_wait: 60       # seconds to wait for a frame to appear
+      heartbeat: 10        # seconds between checks that the camera is up
 ```
 
 After each camera readout, the script runs as `script <name> <IMAGETYP>`:
@@ -56,6 +57,14 @@ script runs with `UNKNOWN`.
 word is formatted with `{name}`, `{filename}` (the name as published),
 `{imagetyp}` and `{path}` (the frame's file on this host). A non-zero exit
 status is logged as a warning.
+
+The subscription lives in the camera's chimera, so it is lost when that
+restarts. Every `heartbeat` seconds the controller pings the camera, and
+subscribes again when the camera answers after not answering, or when its
+bus has dropped the connection to the camera's bus. A camera that is not up
+when the controller starts is subscribed to when it comes up. For events to
+arrive, the camera's machine must reach this chimera's `host` and `port`, so
+`host` must be an address the camera can connect to, not `127.0.0.1`.
 
 
 ## Development

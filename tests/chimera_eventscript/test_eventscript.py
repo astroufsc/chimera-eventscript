@@ -197,6 +197,7 @@ def listen(listener, camera, script, **config):
             "camera": f"127.0.0.1:{camera.port}/FakeReadout/cam",
             "camera_readoutcomplete_script": str(script),
             "images_dir": None,
+            "heartbeat": 0.2,
             "image_wait": 10.0,
         }
         | config,
@@ -300,6 +301,80 @@ def test_argument_template(camera, listener, recorder, night):
     assert wait_for_lines(calls, 1) == [
         f"--type=OBJECT|{frame}|obj-20261213-040000.fits.fz|"
     ]
+
+
+def test_resubscribes_when_the_camera_comes_back(camera, listener, recorder, night):
+    script, calls = recorder
+    write_frame(night / "a-20261213-010000.fits.fz", "OBJECT")
+    write_frame(night / "b-20261213-020000.fits.fz", "OBJECT")
+    subscribed(listener, camera, script, images_dir=str(night.parent))
+    camera.readout(url("/camera/disk/a-20261213-010000.fits.fz"))
+    assert wait_for_lines(calls, 1) == ["a-20261213-010000.fits|OBJECT|"]
+
+    camera.stop()
+    time.sleep(1)  # five heartbeats without an answer
+    camera.start()
+    assert wait_for(camera.subscribed)
+    camera.readout(url("/camera/disk/b-20261213-020000.fits.fz"))
+
+    assert wait_for_lines(calls, 2)[1:] == ["b-20261213-020000.fits|OBJECT|"]
+
+
+def test_resubscribes_after_a_restart_between_heartbeats(
+    camera, listener, recorder, night
+):
+    script, calls = recorder
+    for name in ("a", "b", "c"):
+        write_frame(night / f"{name}-20261213-010000.fits.fz", "OBJECT")
+    # one check at start, then none until the test makes one
+    events = subscribed(
+        listener, camera, script, images_dir=str(night.parent), heartbeat=3600
+    )
+    camera.readout(url("/camera/disk/a-20261213-010000.fits.fz"))
+    assert wait_for_lines(calls, 1) == ["a-20261213-010000.fits|OBJECT|"]
+
+    camera.stop()
+    camera.start()
+    assert wait_for(lambda: camera.bus.url.bus not in listener.bus.stats()["peers"])
+    # core keeps no subscription across the restart
+    camera.readout(url("/camera/disk/b-20261213-010000.fits.fz"))
+    time.sleep(1)
+    assert len(lines(calls)) == 1
+
+    events._keep_subscribed()  # the next heartbeat
+    assert wait_for(camera.subscribed)
+    camera.readout(url("/camera/disk/c-20261213-010000.fits.fz"))
+
+    assert wait_for_lines(calls, 2)[1:] == ["c-20261213-010000.fits|OBJECT|"]
+
+
+def test_subscribes_when_the_camera_starts_later(camera, listener, recorder, night):
+    script, calls = recorder
+    write_frame(night / "a-20261213-010000.fits.fz", "OBJECT")
+    camera.stop()
+    listen(listener, camera, script, images_dir=str(night.parent))
+    time.sleep(1)
+
+    camera.start()
+    assert wait_for(camera.subscribed)
+    camera.readout(url("/camera/disk/a-20261213-010000.fits.fz"))
+
+    assert wait_for_lines(calls, 1) == ["a-20261213-010000.fits|OBJECT|"]
+
+
+def test_no_duplicate_subscriptions(camera, listener, recorder, night):
+    script, calls = recorder
+    write_frame(night / "a-20261213-010000.fits.fz", "OBJECT")
+    subscribed(listener, camera, script, images_dir=str(night.parent))
+    time.sleep(1)  # five heartbeats
+
+    camera.readout(url("/camera/disk/a-20261213-010000.fits.fz"))
+
+    assert wait_for_lines(calls, 1) == ["a-20261213-010000.fits|OBJECT|"]
+    time.sleep(1)
+    assert len(lines(calls)) == 1
+    subs = camera.bus.subscribers(EventId(camera.location, "readout_complete"))
+    assert len(subs) == 1
 
 
 def test_core_fake_camera_on_the_same_bus(listener, recorder, tmp_path):
