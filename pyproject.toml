@@ -9,6 +9,7 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "astropy",
     "chimera",
 ]
 

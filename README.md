@@ -27,14 +27,34 @@ Add the following to your `chimera.config` file:
 controllers:
     - name: eventscript
       type: EventScript
-      camera: /Camera/0
+      camera: /Camera/0                 # or <host>:<port>/<Class>/<name> on another machine
       camera_readoutcomplete_script: /path/to/on_readout.sh
+      camera_readoutcomplete_args: "{name} {imagetyp}"   # the default
       script_timeout: 600  # seconds; a script still running then is killed
+      images_dir: null     # or where this host sees the camera's frames, e.g. /data/images
+      image_wait: 60       # seconds to wait for a frame to appear
 ```
 
-The configured script runs as `script <image_basename> <IMAGETYP>` after each
-camera readout completes. IMAGETYP is read from the local file; when the frame
-was saved on another machine, the script gets `UNKNOWN`. A non-zero exit
+After each camera readout, the script runs as `script <name> <IMAGETYP>`:
+
+- `<name>` is the frame's file name from the event, without a final `.fz`.
+- `<IMAGETYP>` is read from the frame's headers: the primary header, or
+  extension 1 of a tile-compressed `.fz`, whose primary header is empty. Only
+  the headers are read, and only from a local file: the frame is never
+  downloaded from the camera's image server. A camera may instead send
+  `IMAGETYP` with the event, as a keyword argument of `readout_complete`; it is
+  then used as sent.
+
+With `images_dir` unset, the frame is read at the path in the event. With it
+set, the frame is looked for at `<images_dir>/<night>/<file name>`, where
+`<night>` is the date of the last local noon (`YYYYMMDD`, as the image
+server's `$LAST_NOON_DATE`); a published `name.fits` is also looked for as
+`name.fits.fz`. If no `IMAGETYP` is found within `image_wait` seconds, the
+script runs with `UNKNOWN`.
+
+`camera_readoutcomplete_args` is split as a shell would split it, and each
+word is formatted with `{name}`, `{filename}` (the name as published),
+`{imagetyp}` and `{path}` (the frame's file on this host). A non-zero exit
 status is logged as a warning.
 
 
